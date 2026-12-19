@@ -360,6 +360,9 @@ async function main() {
       if (isTeacherAuthorizedForSession(token, session)) {
         clientKey = `teacher:${sessionId}`;
       } else {
+        if (session.status !== 'active') {
+          return res.status(403).json({ error: 'Execution is disabled while the session is locked.' });
+        }
         const student = await store.getParticipantByToken(sessionId, token);
         if (!student) {
           return res.status(403).json({ error: 'Unauthorized' });

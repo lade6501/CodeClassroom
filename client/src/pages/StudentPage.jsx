@@ -563,7 +563,7 @@ export default function StudentPage() {
                 language={session.language}
                 code={myCode}
                 fileName={myFileName}
-                disabled={isEnded}
+                disabled={isLocked}
                 externalStdin={externalStdin}
                 isExpanded={isConsoleExpanded}
                 onToggleExpand={toggleExpandConsole}
