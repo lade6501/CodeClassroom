@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { store } from './db.js';
 
@@ -36,10 +37,82 @@ export function createControlHub({ revokePeerConnections, updateSessionReadOnly 
     }
   }
 
-  async function buildSessionState(sessionId, includePreviews) {
+  function formatQuestionsForClient(session, role, participantId) {
+    const raw = Array.isArray(session.questions) ? session.questions : [];
+    return raw.map((q) => {
+      if (q.type !== 'mcq') {
+        return {
+          id: q.id,
+          type: 'code',
+          title: q.title,
+          prompt: q.prompt,
+          sampleInput: q.sampleInput || '',
+          expectedOutput: q.expectedOutput || '',
+          starterCode: q.starterCode || '',
+        };
+      }
+
+      const answers = q.answers || {};
+      const counts = [0, 0, 0, 0];
+      for (const idx of Object.values(answers)) {
+        if (Number.isInteger(idx) && idx >= 0 && idx < 4) {
+          counts[idx] += 1;
+        }
+      }
+
+      if (role === 'teacher') {
+        return {
+          id: q.id,
+          type: 'mcq',
+          title: q.title,
+          codeSnippet: q.codeSnippet || '',
+          options: q.options || [],
+          correctIndex: q.correctIndex,
+          explanation: q.explanation || '',
+          revealed: Boolean(q.revealed),
+          optionCounts: counts,
+          totalResponses: Object.keys(answers).length,
+        };
+      }
+
+      const myAnswer = participantId && participantId in answers ? answers[participantId] : null;
+      return {
+        id: q.id,
+        type: 'mcq',
+        title: q.title,
+        codeSnippet: q.codeSnippet || '',
+        options: q.options || [],
+        revealed: Boolean(q.revealed),
+        myAnswer,
+        ...(q.revealed
+          ? {
+              correctIndex: q.correctIndex,
+              explanation: q.explanation || '',
+              optionCounts: counts,
+              totalResponses: Object.keys(answers).length,
+            }
+          : {}),
+      };
+    });
+  }
+
+  function broadcastQuestions(session) {
+    const room = rooms.get(session.id);
+    if (!room) return;
+    for (const client of room) {
+      sendJson(client.ws, {
+        type: 'QUESTIONS_UPDATED',
+        activeQuestionId: session.active_question_id ?? null,
+        questions: formatQuestionsForClient(session, client.role, client.participantId),
+      });
+    }
+  }
+
+  async function buildSessionState(sessionId, role, participantId) {
     const session = await store.getSession(sessionId);
     if (!session) return null;
 
+    const includePreviews = role === 'teacher';
     const students = await store.getSessionStudents(sessionId);
     const docs = includePreviews ? await store.getSessionDocuments(sessionId) : [];
     const previewMap = new Map(docs.map((d) => [d.owner_id, d.plain_text]));
@@ -54,7 +127,9 @@ export function createControlHub({ revokePeerConnections, updateSessionReadOnly 
         status: session.status,
         spotlightStudentId: session.spotlight_student_id ?? null,
         starterCode: session.starter_code,
+        activeQuestionId: session.active_question_id ?? null,
       },
+      questions: formatQuestionsForClient(session, role, participantId),
       students: students.map((s) => ({
         id: s.id,
         displayName: s.display_name,
@@ -106,7 +181,7 @@ export function createControlHub({ revokePeerConnections, updateSessionReadOnly 
     room.add(clientEntry);
 
     // Send full initial state to this client
-    const initialState = await buildSessionState(sessionId, role === 'teacher');
+    const initialState = await buildSessionState(sessionId, role, participant?.id ?? null);
     sendJson(ws, initialState);
 
     // Notify room if a student came online
@@ -126,6 +201,32 @@ export function createControlHub({ revokePeerConnections, updateSessionReadOnly 
       try {
         msg = JSON.parse(raw.toString());
       } catch {
+        return;
+      }
+
+      if (role === 'student') {
+        if (msg.type === 'SUBMIT_MCQ_ANSWER') {
+          const sessionNow = await store.getSession(sessionId);
+          if (!sessionNow || sessionNow.status === 'ended') return;
+
+          const optionIndex = Number(msg.optionIndex);
+          if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) return;
+
+          const questions = Array.isArray(sessionNow.questions) ? [...sessionNow.questions] : [];
+          const targetIdx = questions.findIndex(
+            (q) => q.id === msg.questionId && q.type === 'mcq'
+          );
+          if (targetIdx === -1 || questions[targetIdx].revealed) return;
+
+          const updatedQ = {
+            ...questions[targetIdx],
+            answers: { ...(questions[targetIdx].answers || {}), [participant.id]: optionIndex },
+          };
+          questions[targetIdx] = updatedQ;
+
+          const updatedSession = await store.updateSession(sessionId, { questions });
+          if (updatedSession) broadcastQuestions(updatedSession);
+        }
         return;
       }
 
@@ -183,6 +284,80 @@ export function createControlHub({ revokePeerConnections, updateSessionReadOnly 
           type: 'SPOTLIGHT_UPDATED',
           spotlightStudentId,
         });
+      } else if (msg.type === 'ADD_QUESTION') {
+        const sessionNow = await store.getSession(sessionId);
+        if (!sessionNow || sessionNow.status === 'ended') return;
+
+        const qInput = msg.question || {};
+        const type = qInput.type === 'mcq' ? 'mcq' : 'code';
+        const title = String(qInput.title || '').trim().slice(0, 140);
+        if (!title) return;
+
+        const newQuestion =
+          type === 'mcq'
+            ? {
+                id: crypto.randomUUID(),
+                type: 'mcq',
+                title,
+                codeSnippet: String(qInput.codeSnippet || '').slice(0, 4000),
+                options: Array.isArray(qInput.options)
+                  ? qInput.options.slice(0, 4).map((o) => String(o || '').trim().slice(0, 200))
+                  : ['', '', '', ''],
+                correctIndex: Math.min(3, Math.max(0, Number(qInput.correctIndex) || 0)),
+                explanation: String(qInput.explanation || '').trim().slice(0, 500),
+                revealed: false,
+                answers: {},
+                createdAt: new Date(),
+              }
+            : {
+                id: crypto.randomUUID(),
+                type: 'code',
+                title,
+                prompt: String(qInput.prompt || '').trim().slice(0, 3000),
+                sampleInput: String(qInput.sampleInput || '').slice(0, 1000),
+                expectedOutput: String(qInput.expectedOutput || '').slice(0, 1000),
+                starterCode: String(qInput.starterCode || '').slice(0, 8000),
+                createdAt: new Date(),
+              };
+
+        const questions = [...(Array.isArray(sessionNow.questions) ? sessionNow.questions : []), newQuestion];
+        const updatedSession = await store.updateSession(sessionId, {
+          questions,
+          active_question_id: newQuestion.id,
+        });
+        if (updatedSession) broadcastQuestions(updatedSession);
+      } else if (msg.type === 'DELETE_QUESTION') {
+        const sessionNow = await store.getSession(sessionId);
+        if (!sessionNow) return;
+        const questions = (sessionNow.questions || []).filter((q) => q.id !== msg.questionId);
+        const activeId =
+          sessionNow.active_question_id === msg.questionId
+            ? questions[questions.length - 1]?.id ?? null
+            : sessionNow.active_question_id;
+
+        const updatedSession = await store.updateSession(sessionId, {
+          questions,
+          active_question_id: activeId,
+        });
+        if (updatedSession) broadcastQuestions(updatedSession);
+      } else if (msg.type === 'SET_ACTIVE_QUESTION') {
+        const sessionNow = await store.getSession(sessionId);
+        if (!sessionNow) return;
+        const exists = (sessionNow.questions || []).some((q) => q.id === msg.questionId);
+        const updatedSession = await store.updateSession(sessionId, {
+          active_question_id: exists ? msg.questionId : null,
+        });
+        if (updatedSession) broadcastQuestions(updatedSession);
+      } else if (msg.type === 'REVEAL_MCQ_ANSWER') {
+        const sessionNow = await store.getSession(sessionId);
+        if (!sessionNow) return;
+        const questions = (sessionNow.questions || []).map((q) =>
+          q.id === msg.questionId && q.type === 'mcq'
+            ? { ...q, revealed: Boolean(msg.revealed) }
+            : q
+        );
+        const updatedSession = await store.updateSession(sessionId, { questions });
+        if (updatedSession) broadcastQuestions(updatedSession);
       }
     });
 

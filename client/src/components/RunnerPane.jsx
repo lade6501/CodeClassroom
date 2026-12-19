@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Play,
   Square,
@@ -17,12 +17,19 @@ export default function RunnerPane({
   language,
   code,
   disabled = false,
+  externalStdin = null,
   isExpanded = false,
   onToggleExpand,
   onCollapse,
 }) {
   const [stdin, setStdin] = useState('');
   const [stdinOpen, setStdinOpen] = useState(true);
+
+  useEffect(() => {
+    if (!externalStdin?.nonce) return;
+    setStdin(externalStdin.value ?? '');
+    setStdinOpen(true);
+  }, [externalStdin?.nonce, externalStdin?.value]);
   const [running, setRunning] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [result, setResult] = useState(null);

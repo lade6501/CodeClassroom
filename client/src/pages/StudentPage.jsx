@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import CollaborativeEditor from '../components/CollaborativeEditor.jsx';
 import RunnerPane from '../components/RunnerPane.jsx';
+import StudentQuestionBanner from '../components/StudentQuestionBanner.jsx';
 import { useTheme, ThemeToggleButton } from '../utils/theme.jsx';
 
 export default function StudentPage() {
@@ -40,7 +41,10 @@ export default function StudentPage() {
   const wsRef = useRef(null);
   const [session, setSession] = useState(null);
   const [students, setStudents] = useState([]);
+  const [questions, setQuestions] = useState([]);
   const [myCode, setMyCode] = useState('');
+  const [replaceRequest, setReplaceRequest] = useState(null);
+  const [externalStdin, setExternalStdin] = useState(null);
   const [selectedPeerId, setSelectedPeerId] = useState(null);
   const [editorCollapsed, setEditorCollapsed] = useState(false);
   const [consoleCollapsed, setConsoleCollapsed] = useState(false);
@@ -125,9 +129,15 @@ export default function StudentPage() {
         if (msg.type === 'SESSION_STATE') {
           setSession(msg.session);
           setStudents(msg.students);
+          setQuestions(msg.questions || []);
           if (!msg.session.allowPeerView) {
             setSelectedPeerId(null);
           }
+        } else if (msg.type === 'QUESTIONS_UPDATED') {
+          setQuestions(msg.questions || []);
+          setSession((prev) =>
+            prev ? { ...prev, activeQuestionId: msg.activeQuestionId } : prev
+          );
         } else if (msg.type === 'PEER_VIEW_UPDATED') {
           setSession((prev) => (prev ? { ...prev, allowPeerView: msg.allowPeerView } : prev));
           if (!msg.allowPeerView) {
@@ -415,6 +425,27 @@ export default function StudentPage() {
         </div>
       )}
 
+      <StudentQuestionBanner
+        questions={questions}
+        activeQuestionId={session.activeQuestionId}
+        disabled={isLocked}
+        onSubmitMcq={(questionId, optionIndex) => {
+          if (wsRef.current?.readyState === WebSocket.OPEN) {
+            wsRef.current.send(
+              JSON.stringify({ type: 'SUBMIT_MCQ_ANSWER', questionId, optionIndex })
+            );
+          }
+        }}
+        onLoadStarterCode={(code) => {
+          setEditorCollapsed(false);
+          setReplaceRequest({ nonce: Date.now(), code });
+        }}
+        onLoadSampleInput={(value) => {
+          setConsoleCollapsed(false);
+          setExternalStdin({ nonce: Date.now(), value });
+        }}
+      />
+
       {session.allowPeerView && (
         <div className="peer-strip">
           <span style={{ fontSize: '0.78rem', color: 'var(--muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>
@@ -505,6 +536,7 @@ export default function StudentPage() {
                 language={session.language}
                 theme={theme}
                 readOnly={isLocked}
+                replaceRequest={replaceRequest}
                 onTextChange={setMyCode}
               />
             </div>
@@ -527,6 +559,7 @@ export default function StudentPage() {
                 language={session.language}
                 code={myCode}
                 disabled={isEnded}
+                externalStdin={externalStdin}
                 isExpanded={isConsoleExpanded}
                 onToggleExpand={toggleExpandConsole}
                 onCollapse={() => setConsoleCollapsed(true)}

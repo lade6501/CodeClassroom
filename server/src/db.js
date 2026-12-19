@@ -58,6 +58,8 @@ class DataStore {
       allow_peer_view: Boolean(session.allow_peer_view),
       status: session.status ?? 'active', // 'active' | 'locked' | 'ended'
       spotlight_student_id: null,
+      questions: [],
+      active_question_id: null,
       created_at: new Date(),
     };
 

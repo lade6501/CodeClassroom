@@ -64,11 +64,13 @@ export default function CollaborativeEditor({
   language = 'c',
   theme = 'light',
   readOnly = false,
+  replaceRequest = null,
   onTextChange,
   onAccessDenied,
 }) {
   const hostRef = useRef(null);
   const viewRef = useRef(null);
+  const ydocRef = useRef(null);
   const themeCompartmentRef = useRef(new Compartment());
   const onTextChangeRef = useRef(onTextChange);
   const onAccessDeniedRef = useRef(onAccessDenied);
@@ -82,6 +84,7 @@ export default function CollaborativeEditor({
     if (!hostRef.current || !sessionId || !ownerId || !token) return;
 
     const ydoc = new Y.Doc();
+    ydocRef.current = ydoc;
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${wsProtocol}//${window.location.host}/ws/doc`;
 
@@ -164,10 +167,23 @@ export default function CollaborativeEditor({
       yText.unobserve(notifyText);
       view.destroy();
       viewRef.current = null;
+      ydocRef.current = null;
       provider.destroy();
       ydoc.destroy();
     };
   }, [sessionId, ownerId, token, language, readOnly, userName, userColor]);
+
+  // Allow replacing document text cleanly (e.g. "Load Starter Code" button)
+  useEffect(() => {
+    if (!replaceRequest?.nonce || readOnly) return;
+    const ydoc = ydocRef.current;
+    if (!ydoc) return;
+    const yText = ydoc.getText('codemirror');
+    ydoc.transact(() => {
+      yText.delete(0, yText.length);
+      yText.insert(0, replaceRequest.code || '');
+    });
+  }, [replaceRequest?.nonce, replaceRequest?.code, readOnly]);
 
   // Reconfigure CodeMirror light/dark theme live without reconnecting Yjs
   useEffect(() => {

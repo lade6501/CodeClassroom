@@ -19,9 +19,11 @@ import {
   Maximize2,
   Minimize2,
   Search,
+  BookOpen,
 } from 'lucide-react';
 import CollaborativeEditor from '../components/CollaborativeEditor.jsx';
 import RunnerPane from '../components/RunnerPane.jsx';
+import TeacherQuestionsDrawer from '../components/TeacherQuestionsDrawer.jsx';
 import { useTheme, ThemeToggleButton } from '../utils/theme.jsx';
 
 export default function TeacherPage() {
@@ -32,6 +34,8 @@ export default function TeacherPage() {
   const wsRef = useRef(null);
   const [session, setSession] = useState(null);
   const [students, setStudents] = useState([]);
+  const [questions, setQuestions] = useState([]);
+  const [questionsOpen, setQuestionsOpen] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [viewMode, setViewMode] = useState('workspace'); // 'workspace' | 'grid'
   const [rosterCollapsed, setRosterCollapsed] = useState(false);
@@ -67,10 +71,16 @@ export default function TeacherPage() {
         if (msg.type === 'SESSION_STATE') {
           setSession(msg.session);
           setStudents(msg.students);
+          setQuestions(msg.questions || []);
           setSelectedStudentId((curr) => {
             if (curr && msg.students.some((s) => s.id === curr)) return curr;
             return msg.students[0]?.id ?? null;
           });
+        } else if (msg.type === 'QUESTIONS_UPDATED') {
+          setQuestions(msg.questions || []);
+          setSession((prev) =>
+            prev ? { ...prev, activeQuestionId: msg.activeQuestionId } : prev
+          );
         } else if (msg.type === 'PEER_VIEW_UPDATED') {
           setSession((prev) => (prev ? { ...prev, allowPeerView: msg.allowPeerView } : prev));
         } else if (msg.type === 'SESSION_STATUS_UPDATED') {
@@ -245,6 +255,14 @@ export default function TeacherPage() {
         </div>
 
         <div className="topbar-group">
+          <button
+            className={`btn ${questions.length > 0 ? 'btn-primary' : ''}`}
+            onClick={() => setQuestionsOpen(true)}
+            title="Post coding practice questions & MCQs to the classroom"
+          >
+            <BookOpen size={14} /> Questions ({questions.length})
+          </button>
+
           {students.length > 0 && (
             <button
               className="btn"
@@ -545,6 +563,22 @@ export default function TeacherPage() {
           )}
         </div>
       )}
+
+      <TeacherQuestionsDrawer
+        open={questionsOpen}
+        onClose={() => setQuestionsOpen(false)}
+        questions={questions}
+        activeQuestionId={session.activeQuestionId}
+        disabled={isEnded}
+        onAddQuestion={(question) => sendControl({ type: 'ADD_QUESTION', question })}
+        onDeleteQuestion={(questionId) => sendControl({ type: 'DELETE_QUESTION', questionId })}
+        onSetActiveQuestion={(questionId) =>
+          sendControl({ type: 'SET_ACTIVE_QUESTION', questionId })
+        }
+        onRevealMcq={(questionId, revealed) =>
+          sendControl({ type: 'REVEAL_MCQ_ANSWER', questionId, revealed })
+        }
+      />
     </div>
   );
 }
