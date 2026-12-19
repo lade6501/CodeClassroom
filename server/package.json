@@ -1,0 +1,23 @@
+{
+  "name": "code-classroom-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "@hocuspocus/server": "^2.15.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongodb": "^6.12.0",
+    "p-queue": "^8.1.0",
+    "ws": "^8.18.0",
+    "yjs": "^13.6.20"
+  }
+}

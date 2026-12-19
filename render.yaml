@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: code-classroom
+    runtime: node
+    plan: free
+    buildCommand: npm run render-build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: code_classroom
+      - key: TEACHER_PASSCODE
+        sync: false
+      - key: ONLINECOMPILER_API_KEY
+        sync: false
+      - key: ALLOW_LOCAL_COMPILER
+        value: "false"
