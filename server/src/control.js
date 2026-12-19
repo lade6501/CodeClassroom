@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { store } from './db.js';
+import { isTeacherAuthorizedForSession } from './auth.js';
 
 /**
  * Plane A: Control WebSocket (/ws/control)
@@ -173,7 +174,7 @@ export function createControlHub({ revokePeerConnections, updateSessionReadOnly 
     let role = null;
     let participant = null;
 
-    if (token === session.teacher_token) {
+    if (isTeacherAuthorizedForSession(token, session)) {
       role = 'teacher';
     } else {
       participant = await store.getParticipantByToken(sessionId, token);

@@ -1,6 +1,7 @@
 import { Server } from '@hocuspocus/server';
 import * as Y from 'yjs';
 import { store } from './db.js';
+import { isTeacherAuthorizedForSession } from './auth.js';
 
 export function createHocuspocusServer({ onPlainTextChange }) {
   // Throttle live plain-text preview broadcasts to teacher grid (1s per document)
@@ -32,7 +33,7 @@ export function createHocuspocusServer({ onPlainTextChange }) {
       }
 
       // 1. Teacher access: read + write to any student's document in this session
-      if (token === session.teacher_token) {
+      if (isTeacherAuthorizedForSession(token, session)) {
         if (connCfg) connCfg.readOnly = session.status === 'ended';
         context.role = 'teacher';
         context.sessionId = sessionId;

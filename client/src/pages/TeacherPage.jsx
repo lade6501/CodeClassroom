@@ -20,6 +20,7 @@ import {
   Minimize2,
   Search,
   BookOpen,
+  ArrowLeft,
 } from 'lucide-react';
 import CollaborativeEditor from '../components/CollaborativeEditor.jsx';
 import RunnerPane from '../components/RunnerPane.jsx';
@@ -29,7 +30,10 @@ import { useTheme, ThemeToggleButton } from '../utils/theme.jsx';
 export default function TeacherPage() {
   const { sessionId } = useParams();
   const { theme, toggleTheme } = useTheme();
-  const teacherToken = localStorage.getItem(`cc_teacher_${sessionId}`) || '';
+  const teacherToken =
+    localStorage.getItem('cc_teacher_auth') ||
+    localStorage.getItem(`cc_teacher_${sessionId}`) ||
+    '';
 
   const wsRef = useRef(null);
   const [session, setSession] = useState(null);
@@ -174,11 +178,16 @@ export default function TeacherPage() {
     return (
       <div className="page-shell" style={{ justifyContent: 'center', alignItems: 'center', padding: 24 }}>
         <div className="card" style={{ maxWidth: 460 }}>
-          <h2 style={{ marginTop: 0 }}>Teacher Access Error</h2>
+          <h2 style={{ marginTop: 0 }}>Teacher Access Required</h2>
           <p style={{ color: 'var(--red-text)' }}>{error}</p>
-          <Link to="/" className="btn" style={{ textDecoration: 'none' }}>
-            Back to Home
-          </Link>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Link to="/create" className="btn btn-primary" style={{ textDecoration: 'none' }}>
+              Sign In to Teacher Portal
+            </Link>
+            <Link to="/" className="btn" style={{ textDecoration: 'none' }}>
+              Back to Home
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -246,6 +255,9 @@ export default function TeacherPage() {
     <div className="page-shell" style={{ height: '100vh' }}>
       <header className="topbar">
         <div className="topbar-group">
+          <Link to="/create" className="btn" style={{ padding: '5px 10px', fontSize: '0.78rem', textDecoration: 'none' }}>
+            <ArrowLeft size={13} /> All Sessions
+          </Link>
           <span className="brand">Teacher Dashboard</span>
           <span className="badge accent">{session.title}</span>
           <span className="badge">{session.language.toUpperCase()}</span>

@@ -11,6 +11,7 @@ class DataStore {
     this.useMemory = false;
 
     // In-memory fallback stores
+    this.memTeachers = new Map(); // id -> teacher
     this.memSessions = new Map();
     this.memParticipants = new Map(); // id -> participant
     this.memDocuments = new Map(); // doc_key -> document
@@ -34,7 +35,10 @@ class DataStore {
 
     // Ensure indexes
     await Promise.all([
+      this.db.collection('teachers').createIndex({ id: 1 }, { unique: true }),
+      this.db.collection('teachers').createIndex({ email: 1 }, { unique: true }),
       this.db.collection('sessions').createIndex({ id: 1 }, { unique: true }),
+      this.db.collection('sessions').createIndex({ teacher_id: 1, created_at: -1 }),
       this.db
         .collection('participants')
         .createIndex({ session_id: 1, client_token: 1 }, { unique: true }),
@@ -46,6 +50,52 @@ class DataStore {
     console.log(`[db] Connected to MongoDB (${dbName})`);
   }
 
+  // --- Teachers ---
+
+  async createTeacher({ id, email, name, passwordHash }) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const doc = {
+      id,
+      email: normalizedEmail,
+      name: name.trim(),
+      password_hash: passwordHash,
+      created_at: new Date(),
+    };
+
+    if (this.useMemory) {
+      for (const t of this.memTeachers.values()) {
+        if (t.email === normalizedEmail) {
+          throw new Error('Email is already registered');
+        }
+      }
+      this.memTeachers.set(doc.id, doc);
+      return doc;
+    }
+
+    await this.db.collection('teachers').insertOne({ ...doc });
+    return doc;
+  }
+
+  async getTeacherByEmail(email) {
+    const normalized = String(email || '').trim().toLowerCase();
+    if (this.useMemory) {
+      for (const t of this.memTeachers.values()) {
+        if (t.email === normalized) return t;
+      }
+      return null;
+    }
+    return this.db
+      .collection('teachers')
+      .findOne({ email: normalized }, { projection: { _id: 0 } });
+  }
+
+  async getTeacherById(id) {
+    if (this.useMemory) {
+      return this.memTeachers.get(id) ?? null;
+    }
+    return this.db.collection('teachers').findOne({ id }, { projection: { _id: 0 } });
+  }
+
   // --- Sessions ---
 
   async createSession(session) {
@@ -53,6 +103,7 @@ class DataStore {
       id: session.id,
       title: session.title,
       language: session.language,
+      teacher_id: session.teacher_id ?? null,
       teacher_token: session.teacher_token,
       starter_code: session.starter_code ?? '',
       allow_peer_view: Boolean(session.allow_peer_view),
@@ -94,6 +145,80 @@ class DataStore {
       { returnDocument: 'after', projection: { _id: 0 } }
     );
     return res ?? null;
+  }
+
+  async getTeacherSessions(teacherId) {
+    if (this.useMemory) {
+      const list = Array.from(this.memSessions.values())
+        .filter((s) => s.teacher_id === teacherId)
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+      return list.map((s) => {
+        const studentCount = Array.from(this.memParticipants.values()).filter(
+          (p) => p.session_id === s.id && p.role === 'student'
+        ).length;
+        return {
+          id: s.id,
+          title: s.title,
+          language: s.language,
+          status: s.status,
+          allowPeerView: s.allow_peer_view,
+          questionCount: Array.isArray(s.questions) ? s.questions.length : 0,
+          studentCount,
+          createdAt: s.created_at,
+        };
+      });
+    }
+
+    const sessions = await this.db
+      .collection('sessions')
+      .find({ teacher_id: teacherId }, { projection: { _id: 0, teacher_token: 0 } })
+      .sort({ created_at: -1 })
+      .limit(100)
+      .toArray();
+
+    const sessionIds = sessions.map((s) => s.id);
+    const counts =
+      sessionIds.length > 0
+        ? await this.db
+            .collection('participants')
+            .aggregate([
+              { $match: { session_id: { $in: sessionIds }, role: 'student' } },
+              { $group: { _id: '$session_id', count: { $sum: 1 } } },
+            ])
+            .toArray()
+        : [];
+    const countMap = new Map(counts.map((c) => [c._id, c.count]));
+
+    return sessions.map((s) => ({
+      id: s.id,
+      title: s.title,
+      language: s.language,
+      status: s.status,
+      allowPeerView: s.allow_peer_view,
+      questionCount: Array.isArray(s.questions) ? s.questions.length : 0,
+      studentCount: countMap.get(s.id) || 0,
+      createdAt: s.created_at,
+    }));
+  }
+
+  async deleteSession(sessionId) {
+    if (this.useMemory) {
+      this.memSessions.delete(sessionId);
+      for (const [id, p] of this.memParticipants.entries()) {
+        if (p.session_id === sessionId) this.memParticipants.delete(id);
+      }
+      for (const [key, d] of this.memDocuments.entries()) {
+        if (d.session_id === sessionId) this.memDocuments.delete(key);
+      }
+      return;
+    }
+
+    await Promise.all([
+      this.db.collection('sessions').deleteOne({ id: sessionId }),
+      this.db.collection('participants').deleteMany({ session_id: sessionId }),
+      this.db.collection('documents').deleteMany({ session_id: sessionId }),
+    ]);
   }
 
   // --- Participants ---

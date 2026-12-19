@@ -7,6 +7,13 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import { store } from './db.js';
+import {
+  hashPassword,
+  verifyPassword,
+  signTeacherAuthToken,
+  verifyTeacherAuthToken,
+  isTeacherAuthorizedForSession,
+} from './auth.js';
 import { createHocuspocusServer } from './hocuspocus.js';
 import { createControlHub } from './control.js';
 import { executeCode } from './execute.js';
@@ -111,12 +118,108 @@ async function main() {
     res.json({ ok: true, storage: store.useMemory ? 'memory' : 'mongodb' });
   });
 
-  // Create a new classroom session (requires teacher passcode, returns teacherToken)
+  function getBearerTeacher(req) {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    return verifyTeacherAuthToken(token);
+  }
+
+  // --- Teacher Auth & Past Sessions ---
+
+  app.post('/api/teacher/register', async (req, res) => {
+    try {
+      const passcode = String(req.body?.passcode || '').trim();
+      if (!verifyPasscode(passcode, teacherPasscode.code)) {
+        return res.status(403).json({ error: 'Invalid teacher passcode.' });
+      }
+
+      const name = String(req.body?.name || '').trim().slice(0, 60);
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+
+      if (!name || !email || !email.includes('@')) {
+        return res.status(400).json({ error: 'Please enter a valid name and email.' });
+      }
+      if (password.length < 6) {
+        return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      }
+
+      const existing = await store.getTeacherByEmail(email);
+      if (existing) {
+        return res.status(409).json({ error: 'An account with this email already exists.' });
+      }
+
+      const teacher = await store.createTeacher({
+        id: crypto.randomUUID(),
+        email,
+        name,
+        passwordHash: hashPassword(password),
+      });
+
+      const token = signTeacherAuthToken(teacher);
+      res.status(201).json({
+        token,
+        teacher: { id: teacher.id, email: teacher.email, name: teacher.name },
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/teacher/login', async (req, res) => {
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+
+      const teacher = await store.getTeacherByEmail(email);
+      if (!teacher || !verifyPassword(password, teacher.password_hash)) {
+        return res.status(401).json({ error: 'Invalid email or password.' });
+      }
+
+      const token = signTeacherAuthToken(teacher);
+      res.json({
+        token,
+        teacher: { id: teacher.id, email: teacher.email, name: teacher.name },
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/teacher/me', async (req, res) => {
+    const claims = getBearerTeacher(req);
+    if (!claims) {
+      return res.status(401).json({ error: 'Not signed in' });
+    }
+    const teacher = await store.getTeacherById(claims.id);
+    if (!teacher) {
+      return res.status(401).json({ error: 'Teacher account not found' });
+    }
+    res.json({ teacher: { id: teacher.id, email: teacher.email, name: teacher.name } });
+  });
+
+  app.get('/api/teacher/sessions', async (req, res) => {
+    try {
+      const claims = getBearerTeacher(req);
+      if (!claims) {
+        return res.status(401).json({ error: 'Please sign in as a teacher' });
+      }
+      const sessions = await store.getTeacherSessions(claims.id);
+      res.json({ sessions });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Create a new classroom session (authenticated teacher OR valid teacher passcode)
   app.post('/api/sessions', async (req, res) => {
     try {
-      const provided = String(req.body?.passcode || '').trim();
-      if (!verifyPasscode(provided, teacherPasscode.code)) {
-        return res.status(403).json({ error: 'Invalid teacher passcode.' });
+      const claims = getBearerTeacher(req);
+      if (!claims) {
+        const provided = String(req.body?.passcode || '').trim();
+        if (!verifyPasscode(provided, teacherPasscode.code)) {
+          return res.status(401).json({ error: 'Please sign in as a teacher first.' });
+        }
       }
 
       const title = String(req.body?.title || 'Untitled Coding Lab').trim().slice(0, 80);
@@ -132,6 +235,7 @@ async function main() {
         id: generateRoomId(),
         title,
         language,
+        teacher_id: claims?.id ?? null,
         teacher_token: generateSecret(),
         starter_code: starterCode,
         allow_peer_view: false,
@@ -144,6 +248,24 @@ async function main() {
         title: session.title,
         language: session.language,
       });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/sessions/:id', async (req, res) => {
+    try {
+      const claims = getBearerTeacher(req);
+      if (!claims) return res.status(401).json({ error: 'Unauthorized' });
+
+      const session = await store.getSession(req.params.id);
+      if (!session) return res.status(404).json({ error: 'Session not found' });
+      if (session.teacher_id !== claims.id) {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+
+      await store.deleteSession(session.id);
+      res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
@@ -235,7 +357,7 @@ async function main() {
       }
 
       let clientKey = null;
-      if (token === session.teacher_token) {
+      if (isTeacherAuthorizedForSession(token, session)) {
         clientKey = `teacher:${sessionId}`;
       } else {
         const student = await store.getParticipantByToken(sessionId, token);
