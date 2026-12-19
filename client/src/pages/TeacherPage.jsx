@@ -47,6 +47,7 @@ export default function TeacherPage() {
   const [consoleCollapsed, setConsoleCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [focusedCode, setFocusedCode] = useState('');
+  const [focusedFileName, setFocusedFileName] = useState('');
   const [copied, setCopied] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [error, setError] = useState('');
@@ -541,7 +542,10 @@ export default function TeacherPage() {
                         language={session.language}
                         theme={theme}
                         readOnly={isEnded}
-                        onTextChange={setFocusedCode}
+                        onTextChange={(code, name) => {
+                          setFocusedCode(code);
+                          if (name) setFocusedFileName(name);
+                        }}
                       />
                     </div>
                   )}
@@ -562,6 +566,7 @@ export default function TeacherPage() {
                         token={teacherToken}
                         language={session.language}
                         code={focusedCode}
+                        fileName={focusedFileName}
                         disabled={isEnded}
                         isExpanded={isConsoleExpanded}
                         onToggleExpand={toggleExpandConsole}

@@ -1,6 +1,33 @@
 import { Server } from '@hocuspocus/server';
 import * as Y from 'yjs';
 import { store } from './db.js';
+
+function extractPlainPreview(document) {
+  const fileMeta = document.getMap('fileMeta');
+  if (fileMeta.size === 0) {
+    return document.getText('codemirror').toString();
+  }
+
+  const files = [];
+  fileMeta.forEach((val, id) => {
+    if (val && typeof val === 'object') {
+      files.push({ id, name: val.name || id, order: typeof val.order === 'number' ? val.order : 999 });
+    }
+  });
+  files.sort((a, b) => a.order - b.order);
+
+  if (files.length <= 1) {
+    const firstKey = files[0]?.id === 'main' || !files[0] ? 'codemirror' : `file:${files[0].id}`;
+    return document.getText(firstKey).toString();
+  }
+
+  return files
+    .map((f) => {
+      const key = f.id === 'main' ? 'codemirror' : `file:${f.id}`;
+      return `// === ${f.name} ===\n${document.getText(key).toString()}`;
+    })
+    .join('\n\n');
+}
 import { isTeacherAuthorizedForSession } from './auth.js';
 
 export function createHocuspocusServer({ onPlainTextChange }) {
@@ -128,7 +155,7 @@ export function createHocuspocusServer({ onPlainTextChange }) {
 
       const timer = setTimeout(() => {
         pendingPreviewTimers.delete(documentName);
-        const plainText = document.getText('codemirror').toString();
+        const plainText = extractPlainPreview(document);
         onPlainTextChange(sessionId, ownerId, plainText);
       }, 600);
       pendingPreviewTimers.set(documentName, timer);
@@ -140,7 +167,7 @@ export function createHocuspocusServer({ onPlainTextChange }) {
       const ownerId = documentName.slice(sepIndex + 1);
 
       const ydocState = Y.encodeStateAsUpdate(document);
-      const plainText = document.getText('codemirror').toString();
+      const plainText = extractPlainPreview(document);
 
       await store.saveDocumentState({
         docKey: documentName,

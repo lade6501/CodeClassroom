@@ -16,6 +16,7 @@ export default function RunnerPane({
   token,
   language,
   code,
+  fileName = '',
   disabled = false,
   externalStdin = null,
   isExpanded = false,
@@ -80,6 +81,7 @@ export default function RunnerPane({
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <Terminal size={14} />
           {language === 'web' ? 'Live Preview' : 'Execution Console'}
+          {fileName && <span className="badge accent">{fileName}</span>}
         </span>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           {result?.provider && <span className="badge">{result.provider}</span>}

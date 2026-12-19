@@ -43,6 +43,7 @@ export default function StudentPage() {
   const [students, setStudents] = useState([]);
   const [questions, setQuestions] = useState([]);
   const [myCode, setMyCode] = useState('');
+  const [myFileName, setMyFileName] = useState('');
   const [replaceRequest, setReplaceRequest] = useState(null);
   const [externalStdin, setExternalStdin] = useState(null);
   const [selectedPeerId, setSelectedPeerId] = useState(null);
@@ -537,7 +538,10 @@ export default function StudentPage() {
                 theme={theme}
                 readOnly={isLocked}
                 replaceRequest={replaceRequest}
-                onTextChange={setMyCode}
+                onTextChange={(code, name) => {
+                  setMyCode(code);
+                  if (name) setMyFileName(name);
+                }}
               />
             </div>
           )}
@@ -558,6 +562,7 @@ export default function StudentPage() {
                 token={auth.clientToken}
                 language={session.language}
                 code={myCode}
+                fileName={myFileName}
                 disabled={isEnded}
                 externalStdin={externalStdin}
                 isExpanded={isConsoleExpanded}
