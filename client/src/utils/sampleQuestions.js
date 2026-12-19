@@ -94,6 +94,30 @@ int main(void) {
     return 0;
 }
 `,
+    solutionCode: `#include <stdio.h>
+
+void getMinMax(const int *arr, int n, int *minOut, int *maxOut) {
+    *minOut = *arr;
+    *maxOut = *arr;
+    for (int i = 1; i < n; i++) {
+        int val = *(arr + i);
+        if (val < *minOut) *minOut = val;
+        if (val > *maxOut) *maxOut = val;
+    }
+}
+
+int main(void) {
+    int n;
+    scanf("%d", &n);
+    int arr[100];
+    for (int i = 0; i < n; i++) scanf("%d", &arr[i]);
+
+    int low = 0, high = 0;
+    getMinMax(arr, n, &low, &high);
+    printf("Min = %d, Max = %d\\n", low, high);
+    return 0;
+}
+`,
   },
   {
     label: 'Code (Day 13): 2D Matrix Row Sums via Row Pointer',
@@ -107,6 +131,28 @@ int main(void) {
 
 void printRowSums(int (*mat)[3], int rows) {
     // TODO: Sum each row using *(*(mat + r) + c) and print "Row %d: %d\\n"
+}
+
+int main(void) {
+    int grid[2][3];
+    for (int r = 0; r < 2; r++)
+        for (int c = 0; c < 3; c++)
+            scanf("%d", &grid[r][c]);
+
+    printRowSums(grid, 2);
+    return 0;
+}
+`,
+    solutionCode: `#include <stdio.h>
+
+void printRowSums(int (*mat)[3], int rows) {
+    for (int r = 0; r < rows; r++) {
+        int sum = 0;
+        for (int c = 0; c < 3; c++) {
+            sum += *(*(mat + r) + c);
+        }
+        printf("Row %d: %d\\n", r, sum);
+    }
 }
 
 int main(void) {
@@ -137,6 +183,30 @@ int main(void) {
     scanf("%s", word);
 
     // TODO: Count vowels and check palindrome using two indices
+    return 0;
+}
+`,
+    solutionCode: `#include <stdio.h>
+#include <string.h>
+#include <ctype.h>
+
+int main(void) {
+    char word[100];
+    scanf("%s", word);
+
+    int len = (int)strlen(word);
+    int vowels = 0, isPal = 1;
+    for (int i = 0; i < len; i++) {
+        char ch = (char)tolower((unsigned char)word[i]);
+        if (ch == 'a' || ch == 'e' || ch == 'i' || ch == 'o' || ch == 'u') vowels++;
+    }
+    for (int l = 0, r = len - 1; l < r; l++, r--) {
+        if (tolower((unsigned char)word[l]) != tolower((unsigned char)word[r])) {
+            isPal = 0;
+            break;
+        }
+    }
+    printf("Vowels = %d\\n%s\\n", vowels, isPal ? "Palindrome" : "Not Palindrome");
     return 0;
 }
 `,

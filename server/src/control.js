@@ -41,6 +41,19 @@ export function createControlHub({ revokePeerConnections, updateSessionReadOnly 
     const raw = Array.isArray(session.questions) ? session.questions : [];
     return raw.map((q) => {
       if (q.type !== 'mcq') {
+        if (role === 'teacher') {
+          return {
+            id: q.id,
+            type: 'code',
+            title: q.title,
+            prompt: q.prompt,
+            sampleInput: q.sampleInput || '',
+            expectedOutput: q.expectedOutput || '',
+            starterCode: q.starterCode || '',
+            solutionCode: q.solutionCode || '',
+            revealed: Boolean(q.revealed),
+          };
+        }
         return {
           id: q.id,
           type: 'code',
@@ -49,6 +62,8 @@ export function createControlHub({ revokePeerConnections, updateSessionReadOnly 
           sampleInput: q.sampleInput || '',
           expectedOutput: q.expectedOutput || '',
           starterCode: q.starterCode || '',
+          revealed: Boolean(q.revealed),
+          ...(q.revealed ? { solutionCode: q.solutionCode || '' } : {}),
         };
       }
 
@@ -317,6 +332,8 @@ export function createControlHub({ revokePeerConnections, updateSessionReadOnly 
                 sampleInput: String(qInput.sampleInput || '').slice(0, 1000),
                 expectedOutput: String(qInput.expectedOutput || '').slice(0, 1000),
                 starterCode: String(qInput.starterCode || '').slice(0, 8000),
+                solutionCode: String(qInput.solutionCode || '').slice(0, 8000),
+                revealed: false,
                 createdAt: new Date(),
               };
 
@@ -348,11 +365,11 @@ export function createControlHub({ revokePeerConnections, updateSessionReadOnly 
           active_question_id: exists ? msg.questionId : null,
         });
         if (updatedSession) broadcastQuestions(updatedSession);
-      } else if (msg.type === 'REVEAL_MCQ_ANSWER') {
+      } else if (msg.type === 'REVEAL_MCQ_ANSWER' || msg.type === 'REVEAL_ANSWER') {
         const sessionNow = await store.getSession(sessionId);
         if (!sessionNow) return;
         const questions = (sessionNow.questions || []).map((q) =>
-          q.id === msg.questionId && q.type === 'mcq'
+          q.id === msg.questionId
             ? { ...q, revealed: Boolean(msg.revealed) }
             : q
         );

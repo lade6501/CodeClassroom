@@ -21,6 +21,7 @@ export default function TeacherQuestionsDrawer({
   const [sampleInput, setSampleInput] = useState('');
   const [expectedOutput, setExpectedOutput] = useState('');
   const [starterCode, setStarterCode] = useState('');
+  const [solutionCode, setSolutionCode] = useState('');
 
   // MCQ fields
   const [codeSnippet, setCodeSnippet] = useState('');
@@ -41,6 +42,7 @@ export default function TeacherQuestionsDrawer({
       setSampleInput(preset.sampleInput || '');
       setExpectedOutput(preset.expectedOutput || '');
       setStarterCode(preset.starterCode || '');
+      setSolutionCode(preset.solutionCode || '');
     } else {
       setCodeSnippet(preset.codeSnippet || '');
       setOptions(preset.options || ['', '', '', '']);
@@ -59,12 +61,14 @@ export default function TeacherQuestionsDrawer({
       sampleInput,
       expectedOutput,
       starterCode,
+      solutionCode,
     });
     setTitle('');
     setPrompt('');
     setSampleInput('');
     setExpectedOutput('');
     setStarterCode('');
+    setSolutionCode('');
     setTab('list');
   }
 
@@ -253,6 +257,19 @@ export default function TeacherQuestionsDrawer({
                 />
               </div>
 
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 4 }}>
+                  Solution Code (optional — hidden until you click Reveal Answer)
+                </label>
+                <textarea
+                  className="textarea"
+                  rows={6}
+                  value={solutionCode}
+                  onChange={(e) => setSolutionCode(e.target.value)}
+                  placeholder="Full working solution..."
+                />
+              </div>
+
               <button className="btn btn-primary" type="submit" style={{ justifyContent: 'center' }}>
                 <PlusCircle size={15} /> Post to Classroom
               </button>
@@ -396,8 +413,23 @@ export default function TeacherQuestionsDrawer({
                       </div>
 
                       {q.type === 'code' ? (
-                        <div style={{ fontSize: '0.82rem', color: 'var(--muted)', whiteSpace: 'pre-wrap' }}>
-                          {q.prompt}
+                        <div style={{ display: 'grid', gap: 8 }}>
+                          <div style={{ fontSize: '0.82rem', color: 'var(--muted)', whiteSpace: 'pre-wrap' }}>
+                            {q.prompt}
+                          </div>
+                          {q.solutionCode && (
+                            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                              <button
+                                type="button"
+                                className={`btn ${q.revealed ? 'btn-success' : ''}`}
+                                style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+                                onClick={() => onRevealMcq(q.id, !q.revealed)}
+                              >
+                                {q.revealed ? <EyeOff size={13} /> : <Eye size={13} />}
+                                {q.revealed ? 'Solution Revealed' : 'Reveal Answer'}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <div style={{ display: 'grid', gap: 6 }}>

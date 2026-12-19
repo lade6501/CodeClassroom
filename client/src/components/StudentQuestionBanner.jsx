@@ -186,6 +186,48 @@ export default function StudentQuestionBanner({
                   </button>
                 )}
               </div>
+
+              {current.revealed && current.solutionCode && (
+                <div
+                  style={{
+                    padding: 10,
+                    borderRadius: 8,
+                    background: 'var(--green-bg)',
+                    border: '1px solid var(--green-border)',
+                    display: 'grid',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--green-text)' }}>
+                      Solution Revealed by Teacher
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-success"
+                      style={{ padding: '4px 9px', fontSize: '0.74rem' }}
+                      disabled={disabled}
+                      onClick={() => onLoadStarterCode?.(current.solutionCode)}
+                    >
+                      <Code2 size={12} /> Load Solution into Editor
+                    </button>
+                  </div>
+                  <pre
+                    style={{
+                      margin: 0,
+                      padding: 8,
+                      borderRadius: 6,
+                      background: 'var(--surface-code)',
+                      border: '1px solid var(--border)',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '0.78rem',
+                      overflowX: 'auto',
+                    }}
+                  >
+                    {current.solutionCode}
+                  </pre>
+                </div>
+              )}
             </div>
           ) : (
             <div style={{ display: 'grid', gap: 8 }}>
